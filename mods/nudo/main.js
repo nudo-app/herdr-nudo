@@ -10,7 +10,7 @@ import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import {
   run, theme, layout, layouts, props, shared, nextCommand, exec, hc, home, appHome, checking,
-  notify, focused, spaces, terminals, watchFolder, readTextFile, writeTextFile, closeOverlay,
+  notify, focused, spaces, terminals, watchFolder, readTextFile, writeTextFile, openOverlay, closeOverlay,
 } from "herdr";
 import * as tree from "./tree.js";
 
@@ -111,12 +111,13 @@ async function install(cx) {
   let copyOf = null;
   const shown = shared("layout");
   if (SHIPPED.includes(shown)) {
+    // <name>-nudo is the mod's copy, made now or before: removing nudo deletes it.
     const copy = `${shown}-nudo`;
+    copyOf = shown;
     if (layouts().includes(copy)) run("layout.switch", { name: copy });
     else {
       await dropStaleOptions(copy);
       run("layout.clone", { name: shown, as: copy });
-      copyOf = shown;
     }
     if (!(await waitFor(cx, () => shared("layout") === copy))) throw new Error(`could not switch to the layout ${copy}`);
     if (tree.installed(layout())) return;
@@ -136,14 +137,35 @@ function toggle(cx) {
   else cx.spawn(async () => repair().catch(report));
 }
 
-// The terminal is shared by every layout nudo is in: it goes with the last one.
+// Out of the shown layout. In the mod's copy of one of Herdr's layouts, back to that
+// layout and the copy deleted, by a dialog: switching layouts ends this controller.
 async function uninstall() {
+  const shown = shared("layout");
+  const original = tree.copyToLeave(layout(), shown);
+  if (original) {
+    openOverlay({ mod: MOD, kind: "dialog", width: 2, height: 2, frame: "none", props: { role: "leave", copy: shown, original } });
+    return;
+  }
   const root = tree.clone(layout());
   tree.uninstall(root);
   setLayout(root);
-  const shown = shared("layout");
+  await killIfUnused(shown);
+}
+
+async function leaveCopy(cx, copy, original) {
+  run("layout.switch", { name: original });
+  if (!(await waitFor(cx, () => shared("layout") === original))) throw new Error(`could not switch to the layout ${original}`);
+  const home = appHome();
+  await exec("rm", ["-f", `${home}/layouts/${copy}.json`, `${home}/layouts/.state/${copy}.json`]);
+  await dropStaleOptions(copy);
+  await killIfUnused(copy);
+}
+
+// The terminal is shared by every layout nudo is in: it goes with the last one.
+// `skip`: the layout nudo has just left (layout() lags behind layout.set).
+async function killIfUnused(skip) {
   for (const name of layouts()) {
-    if (name === shown) continue;
+    if (name === skip) continue;
     const text = await readTextFile(`${appHome()}/layouts/${name}.json`);
     if (text?.includes(tree.CTRL)) return;
   }
@@ -169,6 +191,12 @@ export default class Nudo extends View {
     if (checking()) return;
     if (this.role === "dialog") this.runDialog(p.overlay, cx);
     if (this.role === "ctrl") this.runCtrl(cx);
+    if (this.role === "leave") {
+      cx.spawn(async (cx) => {
+        await leaveCopy(cx, p.copy, p.original).catch(report);
+        closeOverlay(p.overlay);
+      });
+    }
   }
 
   runDialog(overlay, cx) {
