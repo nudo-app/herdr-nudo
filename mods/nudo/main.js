@@ -1,0 +1,264 @@
+// nudo's task list docked beside the terminals, with a button by the tab bar.
+// One mod, three roles, chosen by props():
+//  - the dialog `mod.open {name: "nudo"}` opens (palette, key): installs nudo into the
+//    shown layout, or shows/hides the panel, or puts it back; then closes itself;
+//  - "ctrl", a floating block that draws nothing: keeps nudo's terminal and the panel
+//    alive, tells nudo the focused folder, follows nudo's theme, and takes the
+//    nudo.toggle / nudo.repair / nudo.uninstall commands;
+//  - "button", a block right of the tab bar: shows or hides the panel.
+import { View, div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import {
+  run, theme, layout, layouts, props, shared, nextCommand, exec, hc, home, appHome, checking,
+  notify, focused, spaces, terminals, watchFolder, readTextFile, writeTextFile, closeOverlay,
+} from "herdr";
+import * as tree from "./tree.js";
+
+const MOD = "nudo";
+const TERM = "herdr-nudo";
+// Herdr's own layouts: their structure can't change, so nudo goes into a copy.
+const SHIPPED = ["main", "terminals", "win98"];
+const stateDir = () => `${home()}/.local/state/herdr-nudo`;
+const followFile = () => `${stateDir()}/follow`;
+const sleep = (cx, ms) => new Promise((resolve) => cx.timer.after(ms, resolve));
+
+// --- running nudo ---------------------------------------------------------------------
+
+// nudo comes from the login shell's PATH (Herdr started from the Dock doesn't have it),
+// read through `env` so that any login shell works, fish included.
+const LOGIN_PATH = 'P=$("${SHELL:-/bin/sh}" -lc env 2>/dev/null | sed -n "s/^PATH=//p"); [ -n "$P" ] && export PATH="$P"';
+
+async function nudo(...args) {
+  const r = await exec("sh", ["-c", `${LOGIN_PATH}; exec nudo "$@"`, "sh", ...args]);
+  if (r.code !== 0) throw new Error(r.stderr.trim() || `nudo ${args.join(" ")} exited with ${r.code}`);
+  return JSON.parse(r.stdout);
+}
+
+// The terminal runs nudo in a loop that never ends: when a terminal ends, Herdr takes
+// its block out of the layout. `q` quits nudo and it starts again (a new build after an
+// install, too). A nudo that fails at once three times waits for Enter instead of
+// spinning, and so does a missing nudo.
+const LOOP = `${LOGIN_PATH}
+for v in EDITOR VISUAL; do
+  val=$("\${SHELL:-/bin/sh}" -lc env 2>/dev/null | sed -n "s/^$v=//p"); [ -n "$val" ] && export "$v=$val"
+done
+fails=0
+while :; do
+  if ! command -v nudo >/dev/null 2>&1; then
+    printf "nudo is not on your login shell's PATH.\\nInstall it, then press Enter to try again.\\n"
+    read -r _; continue
+  fi
+  start=$(date +%s)
+  nudo -a --follow "$1"; code=$?
+  if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 2 ]; then fails=$((fails + 1)); else fails=0; fi
+  if [ "$fails" -ge 3 ]; then
+    printf "\\nnudo keeps failing (exit %s). Press Enter to try again.\\n" "$code"
+    read -r _; fails=0
+  fi
+  sleep 0.5
+done`;
+
+async function ensureTerminal() {
+  const all = JSON.parse((await hc(["ls", "--json"])).stdout || "{}").terminals ?? [];
+  const t = all.find((x) => x.name === TERM && x.state === "live");
+  // The loop runs under sh; another program means herdr-core gave it back as a shell.
+  if (t?.agent === "sh") return t.address;
+  if (t) await hc(["kill", t.address]);
+  await exec("mkdir", ["-p", stateDir()]);
+  const r = await hc(["run", "--json", "--name", TERM, "--keep", "--no-parent", "--outlive-parent",
+    "--bg", "--cwd", home(), "--", "sh", "-c", LOOP, "sh", followFile()]);
+  return JSON.parse(r.stdout).address;
+}
+
+// nudo's background, when nudo paints it (tui.background = theme); else null.
+async function nudoBackground() {
+  try {
+    if ((await nudo("config", "get", "tui.background", "--json")).value !== "theme") return null;
+    const bg = (await nudo("theme", "show", "--json")).background;
+    return bg ? `#${bg}` : null;
+  } catch (e) {
+    report(e);
+    return null;
+  }
+}
+
+// --- the layout -----------------------------------------------------------------------
+
+function setLayout(root) {
+  run("layout.set", { layout: tree.dedupe(root) });
+}
+
+async function waitFor(cx, test) {
+  for (let i = 0; i < 40; i++) {
+    if (test()) return true;
+    await sleep(cx, 50);
+  }
+  return test();
+}
+
+// A copy deleted by hand leaves its saved options in settings.json, and layout.clone
+// refuses that name until they go.
+async function dropStaleOptions(name) {
+  const path = `${appHome()}/settings.json`;
+  const text = await readTextFile(path);
+  const json = text ? JSON.parse(text) : null;
+  if (!json?.layouts?.[name]) return;
+  delete json.layouts[name];
+  await writeTextFile(path, JSON.stringify(json, null, 2) + "\n", text);
+}
+
+async function install(cx) {
+  let copyOf = null;
+  const shown = shared("layout");
+  if (SHIPPED.includes(shown)) {
+    const copy = `${shown}-nudo`;
+    if (layouts().includes(copy)) run("layout.switch", { name: copy });
+    else {
+      await dropStaleOptions(copy);
+      run("layout.clone", { name: shown, as: copy });
+      copyOf = shown;
+    }
+    if (!(await waitFor(cx, () => shared("layout") === copy))) throw new Error(`could not switch to the layout ${copy}`);
+    if (tree.installed(layout())) return;
+  }
+  const [address, background] = await Promise.all([ensureTerminal(), nudoBackground()]);
+  setLayout(tree.install(tree.clone(layout()), { mod: MOD, address, background, copyOf }));
+}
+
+async function repair() {
+  const [address, background] = await Promise.all([ensureTerminal(), nudoBackground()]);
+  const root = tree.clone(layout());
+  if (tree.repair(root, address, background)) setLayout(root);
+}
+
+function toggle(cx) {
+  if (tree.find(layout(), tree.PANEL)) run("layout.toggle", { id: tree.PANEL });
+  else cx.spawn(async () => repair().catch(report));
+}
+
+// The terminal is shared by every layout nudo is in: it goes with the last one.
+async function uninstall() {
+  const root = tree.clone(layout());
+  tree.uninstall(root);
+  setLayout(root);
+  const shown = shared("layout");
+  for (const name of layouts()) {
+    if (name === shown) continue;
+    const text = await readTextFile(`${appHome()}/layouts/${name}.json`);
+    if (text?.includes(tree.CTRL)) return;
+  }
+  await hc(["kill", TERM]).catch(() => {});
+}
+
+// Each distinct error once: the controller retries every few seconds.
+const reported = new Set();
+function report(e) {
+  const body = String(e?.message ?? e);
+  if (reported.has(body)) return;
+  reported.add(body);
+  notify({ title: "nudo", body, level: "error" });
+}
+
+// --- the views ------------------------------------------------------------------------
+
+export default class Nudo extends View {
+  init(_props, cx) {
+    // A copy opened with mod.open gets its overlay's id from props(), not this argument.
+    const p = props() ?? {};
+    this.role = p.role ?? (p.overlay ? "dialog" : null);
+    if (checking()) return;
+    if (this.role === "dialog") this.runDialog(p.overlay, cx);
+    if (this.role === "ctrl") this.runCtrl(cx);
+  }
+
+  runDialog(overlay, cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const root = layout();
+        if (!tree.installed(root)) await install(cx);
+        else if (!tree.find(root, tree.PANEL)) await repair();
+        else run("layout.toggle", { id: tree.PANEL });
+      } catch (e) {
+        report(e);
+      }
+      closeOverlay(overlay);
+    });
+  }
+
+  runCtrl(cx) {
+    // Commands from the palette, keys and the button.
+    cx.spawn(async (cx) => {
+      for (;;) {
+        const command = await nextCommand();
+        if (command === "toggle") toggle(cx);
+        if (command === "repair") repair().catch(report);
+        if (command === "uninstall") uninstall().catch(report);
+      }
+    });
+    // The terminal and the panel's block, back if they went; slower while it fails.
+    cx.spawn(async (cx) => {
+      let wait = 3000;
+      for (;;) {
+        const live = terminals().some((t) => t.name === TERM);
+        if (!live || !tree.find(layout(), tree.PANEL)) {
+          try {
+            await repair();
+            wait = 3000;
+          } catch (e) {
+            report(e);
+            wait = Math.min(wait * 2, 60000);
+          }
+        }
+        await sleep(cx, wait);
+      }
+    });
+    // nudo's look: now (another layout may have changed it), then on every change of
+    // nudo's config folder, which holds its themes too.
+    cx.spawn(async (cx) => {
+      let folder = null;
+      try {
+        folder = (await nudo("config", "--json")).path.replace(/\/[^/]*$/, "");
+      } catch (e) {
+        report(e);
+      }
+      for (;;) {
+        const background = await nudoBackground();
+        const root = tree.clone(layout());
+        const footprint = tree.ctrlOf(root)?.content?.props?.footprint;
+        if (tree.applyLook(root, background, footprint)) setLayout(root);
+        if (!folder) return;
+        await watchFolder(folder);
+      }
+    });
+  }
+
+  // Tells nudo the focused terminal's folder; render runs on every focus change.
+  follow() {
+    const f = focused();
+    if (!f?.terminal || !f.cwd || f.cwd === this.followed) return;
+    if (spaces().find((s) => s.id === f.space)?.machine) return;
+    if (terminals().find((t) => t.address === f.terminal)?.name === TERM) return;
+    this.followed = f.cwd;
+    readTextFile(followFile())
+      .then((old) => writeTextFile(followFile(), `${f.cwd}\n`, old))
+      .catch(report);
+  }
+
+  render() {
+    if (this.role === "ctrl" && !checking()) this.follow();
+    if (this.role !== "button") return div();
+    const t = theme();
+    const panel = tree.find(layout(), tree.PANEL)?.node;
+    const on = Boolean(panel && !panel.hidden);
+    const stop = (_e, cx) => cx.stop_propagation();
+    // Like the Files and Changes buttons of Herdr's tab bar: 28 px, at the foot of a
+    // 35 px row.
+    return h_flex().size_full().items_end().justify_end().pr(8)
+      .child(h_flex().h(35).flex_none().items_center()
+        .child(h_flex().id("nudo-toggle").h(28).px(9).gap(6).flex_none().items_center().rounded(7)
+          .text_size(12.5).when(on, (el) => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
+          .hover((s) => s.bg(t.hover)).on_mouse_down("left", stop)
+          .on_click(() => (panel ? run("layout.toggle", { id: tree.PANEL }) : run(`${MOD}.repair`)))
+          .child(svg(`mods/${MOD}/nudo.svg`).size(14)).child("nudo")));
+  }
+}
