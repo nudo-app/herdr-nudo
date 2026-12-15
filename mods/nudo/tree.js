@@ -43,6 +43,13 @@ export function ctrlOf(node) {
 
 export const installed = (root) => Boolean(ctrlOf(root));
 
+// The layout to go back to when nudo leaves the shown one: set only in the mod's own copy
+// of one of Herdr's layouts (<name>-nudo).
+export function copyToLeave(root, shown) {
+  const original = ctrlOf(root)?.content?.props?.footprint?.copyOf;
+  return original && shown === `${original}-nudo` ? original : null;
+}
+
 // layout.set takes repeated ids without complaint: keep the first of each of ours.
 export function dedupe(root) {
   const seen = new Set();

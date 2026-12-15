@@ -139,3 +139,12 @@ test("the footprint keeps the copy's original", () => {
 test("a layout without a tab block can't take nudo", () => {
   assert.throws(() => tree.install({ id: "root", type: "row", children: [] }, { mod: "nudo", address: "t7" }), /no tab block/);
 });
+
+test("copyToLeave: only the mod's own copy goes back to its original", () => {
+  const copy = tree.install(shapes.main(), { mod: "nudo", address: "t7", background: null, copyOf: "main" });
+  assert.equal(tree.copyToLeave(copy, "main-nudo"), "main");
+  assert.equal(tree.copyToLeave(copy, "renamed"), null, "a copy the person renamed stays");
+  const personal = tree.install(shapes.personal(), { mod: "nudo", address: "t7", background: null });
+  assert.equal(tree.copyToLeave(personal, "mine"), null);
+  assert.equal(tree.copyToLeave(shapes.main(), "main-nudo"), null);
+});
