@@ -1,0 +1,73 @@
+# nudo
+
+nudo's task list in a terminal docked right of the active tab, in whatever layout the person is using, with a **nudo** button beside the tab bar that shows or hides it. The list follows the folder of the focused terminal and wears nudo's theme background.
+
+![nudo](preview.png)
+
+## What you see
+
+- **The panel:** a terminal block 420px wide, right of the block that shows the active tab (the block whose `content.tab` is set), running `nudo -a --follow <follow file>`. Its content is `{terminal: <address>}`, the address `hc run` returned. It has `border: {width: 1, color: "border"}` and `focus: {border: {width: 1, color: "accent"}}`, and the same corner radius as the layout's tab pane: the tab block's `pane.radius` when it is above 0, else the first of the `corners.radii` of the innermost container around it, else square. With nudo's `tui.background = "theme"` the block's `background` is nudo's theme background (`#` + `nudo theme show --json`'s `background`, e.g. `#24283b` for tokyonight-storm).
+- **The button:** an 84px block right of the block whose id is `tabs`. In it, at the right with 8px padding, sits a 28px-tall button with 9px side padding, 7px radius, 12.5px text, a 14px icon (a check inside a circle, `nudo.svg`) and the word "nudo", 6px apart. It sits at the foot of a 35px row, level with Herdr's own Files and Changes buttons. Layouts without a `tabs` block get no button.
+- **The controller:** a floating block at the bottom end that draws nothing.
+- **The install dialog:** `mod.open {name: "nudo"}` opens a 2×2px frameless dialog that does its work and closes. Nothing to see.
+
+## How it behaves
+
+- **`mod.open {name: "nudo"}`** (`cmd-alt-n` / `ctrl-alt-n`, palette **nudo: show or hide the panel**): if the shown layout has no controller, installs nudo into it. If the controller is there but the panel isn't, puts the panel back. Otherwise it toggles the panel's `hidden`.
+- **Installing into Herdr's own layouts** (`main`, `terminals`, `win98`) goes through a copy: switch to `<name>-nudo` if it exists, else `layout.clone {name, as: "<name>-nudo"}`, wait until `shared("layout")` is the copy, then install there. Other layouts are changed in place.
+- **The button:** filled with `theme().selected` and `foreground` text while the panel shows, `muted` text while it's hidden, `hover` background under the mouse. A click toggles the panel, or runs `nudo.repair` when the panel is gone. It stops mouse-down from reaching the draggable tab bar.
+- **`q` in nudo:** nudo quits and starts again 0.5s later. The terminal never ends.
+- **nudo missing or failing:** without `nudo` on the login shell's `PATH` the panel says so and waits for Enter. After three non-zero exits within 2s of starting, it says "nudo keeps failing" and waits for Enter. It never spins.
+- **Every 3s** the controller checks that the `herdr-nudo` terminal is live and the panel is in the layout, and repairs whichever is missing. While repairs fail, the wait doubles up to 60s, and each distinct error shows once as an error toast titled "nudo".
+- **Theme:** when the controller starts, and on every change in nudo's config folder (which holds `themes/` too), it reads `tui.background`. With `theme`, it sets the panel's `background` and the root's `terminal_opacity: 0`. Otherwise it removes the `background` and restores the layout's own opacity.
+- **Follow:** on every focus change it writes the focused terminal's `cwd` and a newline to `~/.local/state/herdr-nudo/follow`, skipping nudo's own terminal and spaces on other machines. `nudo --follow` switches project to match.
+- **`nudo.uninstall`** (palette **nudo: remove from this layout**): in a layout it changed in place, takes out exactly what it added and restores `terminal_opacity`. In its own copy `<name>-nudo`, opens a dialog that switches to `<name>`, then deletes `layouts/<name>-nudo.json`, `layouts/.state/<name>-nudo.json` and `layouts.<name>-nudo` in `settings.json`. In both cases, it kills the `herdr-nudo` terminal when no other layout file still holds the controller.
+
+## Built from
+
+- `mods/nudo/mod.json`: `place: "none"`; `overlay: {kind: "dialog", width: 2, height: 2, frame: "none"}`; two palette entries, `mod.open {name: "nudo"}` and `nudo.uninstall`.
+- `mods/nudo/main.js`: one view, with a role from `props()`:
+  - **dialog** (no `role`, and `props().overlay` set by `mod.open`): install / repair / `layout.toggle {id}`, then `closeOverlay`.
+  - **ctrl** (`props().role === "ctrl"`): a `nextCommand()` loop for `toggle` (for keys: `nudo.toggle`), `repair` and `uninstall`; the 3s repair loop; the theme loop on `watchFolder`; follow from `render()`.
+  - **button** (`role: "button"`): the button.
+  - **leave** (`role: "leave"`, with `copy` and `original`): the uninstall dialog for a copy.
+- `mods/nudo/tree.js`: the layout changes as pure functions on a cloned tree (`install`, `uninstall`, `repair`, `applyLook`, `dedupe`, `copyToLeave`), written back with `layout.set {layout}`. Ids: `herdr-nudo-panel`, `herdr-nudo-panel-row`, `herdr-nudo-button`, `herdr-nudo-tabs-row`, `herdr-nudo-ctrl`.
+  - **The panel** goes after the tab block when its parent is a row. When the parent is a column, the tab block and the panel go into a new row `herdr-nudo-panel-row` that takes the tab block's `size`.
+  - **The button:** the `tabs` block (in a column) becomes a row `herdr-nudo-tabs-row` with the bar's `size`, holding the bar (`size: {weight: 1}`) and the button block (`{px: 84}`, `window_drag: true`).
+  - **The controller** goes in the root's `floating` list (`edge: "bottom", align: "end"`). Its `props.footprint` holds `{opacity, copyOf, button}`: the layout's `terminal_opacity` before install (or `null`), the original's name when the layout is the mod's copy, and whether a button was added.
+- `herdr` functions: `run`, `layout`, `layouts`, `shared("layout")`, `props`, `nextCommand`, `openOverlay`, `closeOverlay`, `exec`, `hc`, `home`, `appHome`, `checking`, `notify`, `focused`, `spaces`, `terminals`, `theme`, `watchFolder`, `readTextFile`, `writeTextFile`. Commands: `layout.set`, `layout.toggle`, `layout.clone`, `layout.switch`, `nudo.repair`.
+- Programs:
+  - **The terminal:** after `mkdir -p ~/.local/state/herdr-nudo`, `hc run --json --name herdr-nudo --keep --no-parent --outlive-parent --bg --cwd ~ -- sh -c <loop> sh <follow file>`, which prints `{address, …}`; the loop runs `nudo -a --follow "$1"`. The loop takes `PATH`, `EDITOR` and `VISUAL` from `"${SHELL:-/bin/sh}" -lc env`. That way it works with any login shell, fish included, and with Herdr started from the Dock.
+  - **Reading nudo's settings**, run the same way through `sh -c`: `nudo config get tui.background --json` (`{value}`), `nudo theme show --json` (`{background}`, hex without `#`, or null) and `nudo config --json` (`{path}`, the config file: watch its folder).
+  - **Deleting a copy:** `exec("rm", ["-f", …])`; `settings.json` with `readTextFile` and `writeTextFile(path, text, expected)`.
+- `mods/nudo/nudo.svg`: 24×24, stroke `currentColor` 2px, round caps: a circle r=9 and a check.
+- `keys.json`: `{"global": {"cmd-alt-n": "mod.open:nudo", "ctrl-alt-n": "mod.open:nudo"}}`.
+- `package.json` with `"type": "module"` and `test/tree.test.js`: `node --test` on synthetic trees shaped like `main`, `terminals`, `win98` and a personal layout.
+
+## Watch out
+
+- **A terminal block leaves the layout when its terminal ends.** That's why nudo runs in a loop that never exits, and why the controller repairs both the terminal and the block.
+- **`layout.set` takes repeated ids without complaint.** Run `dedupe` before every write: a controller that looked for itself only in `children` once added four panels.
+- **The controller lives in `floating`, not in `children`.** Search both.
+- **A copy opened with `mod.open` gets its overlay id from `props()`,** not from the `init` argument.
+- **`mod.json`'s overlay `width`/`height` of 1 or less is a share of the window.** Use 2px for the invisible dialog.
+- **Herdr's own layouts reject structural `layout.set`.** Clone first.
+- **`layout.clone` refuses a name** that still has options in `settings.json` (left behind by a copy deleted by hand). Drop them first.
+- **Mods start fresh on another layout,** so the controller dies on `layout.switch`. Uninstalling from a copy needs a dialog, and `layout()` lags just behind `layout.set`.
+- **`layout.set` folds the layout's saved clicks into the file** and deletes `layouts/.state/<name>.json`.
+- **The panel's background only shows with the root's `terminal_opacity` below 1,** and that applies to every terminal of the layout. Background and opacity change together.
+- **The controller draws an empty `div()` and still counts as shown,** so `nudo.repair` and `nudo.uninstall` reach it.
+- **The follow write is async:** read the file first, since `writeTextFile` needs its current text as `expected`.
+- **`hc ls --json` reports the loop's terminal with `agent: "sh"`.** Anything else means herdr-core gave it back as a plain shell: kill it and start another.
+- **The mod's name `nudo` appears in `MOD`,** in the icon path `mods/nudo/nudo.svg`, in `mod.json` and in `keys.json`. Rename all of them together.
+- **Limits:** macOS and Linux only. Spaces on other machines don't follow. One nudo terminal is shared by every layout that has the mod.
+
+## Done when
+
+- `herdr-app check mods/nudo` passes and `node --test` passes.
+- In `main`, `mod.open {name: "nudo"}` switches to `main-nudo` with the panel right of the tab, the button right of the tab bar, and the theme background.
+- Pressing `mod.open` again hides and shows the panel without adding blocks. `q` in nudo restarts it. `hc kill herdr-nudo` is repaired within 5s.
+- In `terminals` the tab block and panel share a new row. In `win98` there is a panel and no button.
+- Switching `tui.background` between `theme` and `terminal` changes the panel's background and the layout's `terminal_opacity` within seconds.
+- Focusing a terminal in another project makes nudo show that project.
+- **nudo: remove from this layout** in `main-nudo` shows `main`, and leaves no `main-nudo` file, saved clicks or settings entry. In a personal layout it leaves the tree as it was, apart from saved clicks.
