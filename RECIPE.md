@@ -7,7 +7,7 @@ nudo's task list in a terminal docked right of the active tab, in whatever layou
 ## What you see
 
 - **The panel:** a terminal block 420px wide, right of the block that shows the active tab (the block whose `content.tab` is set), running `nudo -a --follow <follow file>`. Its content is `{terminal: <address>}`, the address `hc run` returned. It has `border: {width: 1, color: "border"}` and `focus: {border: {width: 1, color: "accent"}}`, and the same corner radius as the layout's tab pane: the tab block's `pane.radius` when it is above 0, else the first of the `corners.radii` of the innermost container around it, else square. With nudo's `tui.background = "theme"` the block's `background` is nudo's theme background (`#` + `nudo theme show --json`'s `background`, e.g. `#24283b` for tokyonight-storm).
-- **The button:** an 84px block right of the block whose id is `tabs`. In it, at the right with 8px padding, sits a 28px-tall button with 9px side padding, 7px radius, 12.5px text, nudo's logo at 16px in its own colors (`nudo.svg`, drawn with `image`, not `svg`, which would tint it one color) and the word "nudo", 6px apart. It sits at the foot of a 35px row, level with Herdr's own Files and Changes buttons. Layouts without a `tabs` block get no button.
+- **The button:** an 84px block right of the block whose id is `tabs`. In it, at the right with 8px padding, sits a 28px-tall button with 9px side padding, 7px radius, 12.5px text, a 14px icon (a check inside a circle, `nudo.svg`) and the word "nudo", 6px apart. It sits at the foot of a 35px row, level with Herdr's own Files and Changes buttons. Layouts without a `tabs` block get no button.
 - **The controller:** a floating block at the bottom end that draws nothing.
 - **The install dialog:** `mod.open {name: "nudo"}` opens a 2×2px frameless dialog that does its work and closes. Nothing to see.
 
@@ -40,7 +40,7 @@ nudo's task list in a terminal docked right of the active tab, in whatever layou
   - **The terminal:** after `mkdir -p ~/.local/state/herdr-nudo`, `hc run --json --name herdr-nudo --keep --no-parent --outlive-parent --bg --cwd ~ -- sh -c <loop> sh <follow file>`, which prints `{address, …}`; the loop runs `nudo -a --follow "$1"`. The loop takes `PATH`, `EDITOR` and `VISUAL` from `"${SHELL:-/bin/sh}" -lc env`. That way it works with any login shell, fish included, and with Herdr started from the Dock.
   - **Reading nudo's settings**, run the same way through `sh -c`: `nudo config get tui.background --json` (`{value}`), `nudo theme show --json` (`{background}`, hex without `#`, or null) and `nudo config --json` (`{path}`, the config file: watch its folder).
   - **Deleting a copy:** `exec("rm", ["-f", …])`; `settings.json` with `readTextFile` and `writeTextFile(path, text, expected)`.
-- `mods/nudo/nudo.svg`: nudo's logo, the lime N (`#bbdd3a`) and the cyan knot (`#02d7ce`), from `art/nudo-foreground.svg` in nudo-app/nudo with the viewBox cropped to the mark (`240.6 240.7 541.7 541.7`).
+- `mods/nudo/nudo.svg`: 24×24, stroke `currentColor` 2px, round caps: a circle r=9 and a check.
 - `keys.json`: `{"global": {"cmd-alt-n": "mod.open:nudo", "ctrl-alt-n": "mod.open:nudo"}}`.
 - `package.json` with `"type": "module"` and `test/tree.test.js`: `node --test` on synthetic trees shaped like `main`, `terminals`, `win98` and a personal layout.
 
