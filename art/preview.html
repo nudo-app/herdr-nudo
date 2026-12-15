@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- The cover for herdr.dev and the README. Render: art/render.sh -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 800px; overflow: hidden; }
+  body {
+    position: relative;
+    font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    background: #152026; color: #e6edf0;
+  }
+  /* nudo's brand: #152026 ground, lime #bbdd3a, cyan #02d7ce (art/ in nudo-app/nudo). */
+  body::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(115deg, transparent 0 57%, rgba(2, 215, 206, 0.06) 57% 100%);
+  }
+  .tag {
+    position: absolute; left: 66px; top: 66px;
+    font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; color: #8fa3ad;
+    padding-left: 20px; border-left: 6px solid #02d7ce; line-height: 26px;
+  }
+  .brand { position: absolute; left: 60px; top: 205px; display: flex; align-items: center; gap: 22px; }
+  .brand img { width: 150px; height: 150px; }
+  .brand span { font-size: 150px; line-height: 1; letter-spacing: -0.03em; color: #bbdd3a; margin-top: -22px; }
+  h1 { position: absolute; left: 66px; top: 392px; margin: 0; font-size: 56px; font-weight: 600; letter-spacing: -0.015em; color: #e6edf0; }
+  p { position: absolute; left: 66px; top: 480px; width: 470px; margin: 0; font-size: 32px; line-height: 1.35; color: #8fa3ad; }
+  .shot {
+    position: absolute; left: 610px; top: 110px; width: 626px; height: 600px;
+    border-radius: 14px; overflow: hidden; background: #1a1b1e;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  }
+  .shot img { width: 626px; display: block; }
+  /* The button, three times larger, over its place in the shot. */
+  .zoom {
+    position: absolute; left: 1010px; top: 20px; width: 224px; height: 112px;
+    border-radius: 16px; overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 2px #bbdd3a;
+  }
+  .zoom img { width: 224px; display: block; }
+</style>
+</head>
+<body>
+  <div class="tag">Herdr mod</div>
+  <div class="brand"><img src="nudo-logo.svg" alt=""><span>nudo</span></div>
+  <h1>beside your agents</h1>
+  <p>Your task list docked next to your terminals, one click away.</p>
+  <div class="shot"><img src="panel.png" alt=""></div>
+  <div class="zoom"><img src="button.png" alt=""></div>
+</body>
+</html>

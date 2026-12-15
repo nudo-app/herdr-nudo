@@ -44,3 +44,5 @@ Pick **nudo: remove from this layout** in the palette on each layout that has it
 ## License
 
 [MIT](LICENSE)
+
+The nudo name and logo (`mods/nudo/nudo.svg`, `art/nudo-logo.svg`) are trademarks and are not covered by the MIT licence: see nudo's [trademark policy](https://github.com/nudo-app/nudo/blob/main/TRADEMARKS.md).

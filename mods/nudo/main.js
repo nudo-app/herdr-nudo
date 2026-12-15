@@ -6,7 +6,7 @@
 //    alive, tells nudo the focused folder, follows nudo's theme, and takes the
 //    nudo.toggle / nudo.repair / nudo.uninstall commands;
 //  - "button", a block right of the tab bar: shows or hides the panel.
-import { View, div, svg } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import {
   run, theme, layout, layouts, props, shared, nextCommand, exec, hc, home, appHome, checking,
@@ -287,6 +287,6 @@ export default class Nudo extends View {
           .text_size(12.5).when(on, (el) => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
           .hover((s) => s.bg(t.hover)).on_mouse_down("left", stop)
           .on_click(() => (panel ? run("layout.toggle", { id: tree.PANEL }) : run(`${MOD}.repair`)))
-          .child(svg(`mods/${MOD}/nudo.svg`).size(14)).child("nudo")));
+          .child(image(`mods/${MOD}/nudo.svg`).size(16)).child("nudo")));
   }
 }
