@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "nudo",
+  "overlay": { "kind": "dialog", "width": 2, "height": 2, "frame": "none" },
+  "palette": [
+    { "title": "nudo: show or hide the panel", "command": "mod.open", "args": { "name": "nudo" }, "words": "tasks todo install" },
+    { "title": "nudo: remove from this layout", "command": "nudo.uninstall", "words": "tasks todo uninstall" }
+  ]
+}
