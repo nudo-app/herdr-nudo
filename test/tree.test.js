@@ -88,8 +88,8 @@ test("the radius comes from the pane frame, else from the corners around the tab
 test("applyLook: background and opacity go together", () => {
   const root = tree.install(shapes.win98(), { mod: "nudo", address: "t7", background: null });
   const footprint = tree.ctrlOf(root).content.props.footprint;
-  assert.equal(tree.find(root, tree.PANEL).node.background, undefined);
-  assert.equal(root.terminal_opacity, 0.5, "the layout's own opacity stays without a background");
+  assert.equal(tree.find(root, tree.PANEL).node.background, tree.HERDR_BACKGROUND, "Herdr's background when nudo gives none");
+  assert.equal(root.terminal_opacity, 0.5, "the layout's own opacity stays without a nudo background");
 
   assert.ok(tree.applyLook(root, "#112233", footprint));
   assert.equal(root.terminal_opacity, 0);
@@ -98,7 +98,8 @@ test("applyLook: background and opacity go together", () => {
 
   assert.ok(tree.applyLook(root, null, footprint));
   assert.equal(root.terminal_opacity, 0.5);
-  assert.equal(tree.find(root, tree.PANEL).node.background, undefined);
+  assert.equal(tree.find(root, tree.PANEL).node.background, tree.HERDR_BACKGROUND);
+  assert.equal(tree.applyLook(root, null, footprint), false, "no change, no layout.set");
 });
 
 test("applyLook drops an opacity the layout didn't have", () => {

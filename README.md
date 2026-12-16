@@ -27,7 +27,7 @@ The mod reaches beyond its own folder:
 - **Herdr's own layouts get a copy.** `main`, `terminals` and `win98` can't take new blocks, so the mod clones the one you're on as `<name>-nudo` and switches to it. That copy doesn't pick up changes Herdr makes to the original in later versions: remove nudo and install it again after updating Herdr. Removing nudo from the copy switches back to the original and deletes the copy.
 - **It runs programs.** `hc` keeps a terminal named `herdr-nudo` running `nudo` in a loop. When you press `q`, nudo starts again. The mod also runs `nudo` to read its config and theme, and `mkdir` and `rm` for its own files.
 - **It reads and writes files** outside its folder: the layout files and their saved clicks, `settings.json` (to drop the options of a copy it deletes), and `~/.local/state/herdr-nudo/follow`, where it writes the focused terminal's folder for `nudo --follow`.
-- **It makes terminals see-through.** With nudo's `tui.background = "theme"`, the panel gets the theme's background, and the layout's `terminal_opacity` is set to 0 so nudo's own colors show. With `tui.background = "terminal"`, the layout's own opacity comes back.
+- **It makes terminals see-through.** With nudo's `tui.background = "theme"`, the panel gets the theme's background, and the layout's `terminal_opacity` is set to 0 so nudo's own colors show. With `tui.background = "terminal"`, or a nudo theme without a background of its own (such as `default`), the panel gets Herdr's theme background and the layout's own opacity comes back.
 
 ## Remove
 
