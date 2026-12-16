@@ -137,9 +137,14 @@ export function insertCtrl(root, mod, footprint) {
     { id: CTRL, content: { mod, props: { role: "ctrl", footprint } }, edge: "bottom", align: "end" }];
 }
 
+// Herdr's theme color behind the panel when nudo gives none of its own.
+export const HERDR_BACKGROUND = "background";
+
 // nudo's background and the terminals' opacity go together: with a background the
-// terminals must be see-through or they cover it, and without one a see-through nudo
-// shows the layout's own background. True when the tree changed.
+// terminals must be see-through or they cover it, and without one the layout's own
+// opacity comes back. The panel always gets a background, Herdr's when nudo gives none:
+// in a layout with see-through terminals, nudo without one would show the layout's
+// image or color behind it. True when the tree changed.
 export function applyLook(root, background, footprint) {
   const panel = find(root, PANEL)?.node;
   if (!panel) return false;
@@ -148,7 +153,7 @@ export function applyLook(root, background, footprint) {
     panel.background = background;
     root.terminal_opacity = 0;
   } else {
-    delete panel.background;
+    panel.background = HERDR_BACKGROUND;
     if (footprint?.opacity === null || footprint?.opacity === undefined) delete root.terminal_opacity;
     else root.terminal_opacity = footprint.opacity;
   }
