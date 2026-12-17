@@ -149,3 +149,14 @@ test("copyToLeave: only the mod's own copy goes back to its original", () => {
   assert.equal(tree.copyToLeave(personal, "mine"), null);
   assert.equal(tree.copyToLeave(shapes.main(), "main-nudo"), null);
 });
+
+test("buttonGeometry: foot of a 35 px row in sheet-tabs, centered 26 px elsewhere", () => {
+  const foot = { foot: 35, h: 28, px: 9, gap: 6, radius: 7, text: 12.5 };
+  const centered = { foot: null, h: 26, px: 8, gap: 5, radius: 6, text: 12 };
+  assert.deepEqual(tree.buttonGeometry(shapes.main()), foot);
+  assert.deepEqual(tree.buttonGeometry(shapes.terminals()), centered);
+  const islands = shapes.main();
+  tree.find(islands, "tabs").node.content.mod = "islands-tabs";
+  assert.deepEqual(tree.buttonGeometry(islands), centered);
+  assert.deepEqual(tree.buttonGeometry(shapes.win98()), centered);
+});

@@ -41,6 +41,15 @@ export function ctrlOf(node) {
   return null;
 }
 
+// How the nudo button sits in the tab bar, by the mod that draws it. sheet-tabs (the
+// `main` layout) has a 35 px row with its buttons at the foot; the others center theirs.
+export function buttonGeometry(root) {
+  if (find(root, "tabs")?.node?.content?.mod === "sheet-tabs") {
+    return { foot: 35, h: 28, px: 9, gap: 6, radius: 7, text: 12.5 };
+  }
+  return { foot: null, h: 26, px: 8, gap: 5, radius: 6, text: 12 };
+}
+
 export const installed = (root) => Boolean(ctrlOf(root));
 
 // The layout to go back to when nudo leaves the shown one: set only in the mod's own copy
