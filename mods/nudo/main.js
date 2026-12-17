@@ -13,6 +13,7 @@ import {
   notify, focused, spaces, terminals, watchFolder, readTextFile, writeTextFile, openOverlay, closeOverlay,
 } from "herdr";
 import * as tree from "./tree.js";
+import { LOGIN_PATH, EDITOR_ENV } from "./shell.js";
 
 const MOD = "nudo";
 const TERM = "herdr-nudo";
@@ -27,10 +28,6 @@ const sleep = (cx, ms) => new Promise((resolve) => cx.timer.after(ms, resolve));
 
 // --- running nudo ---------------------------------------------------------------------
 
-// nudo comes from the login shell's PATH (Herdr started from the Dock doesn't have it),
-// read through `env` so that any login shell works, fish included.
-const LOGIN_PATH = 'P=$("${SHELL:-/bin/sh}" -lc env 2>/dev/null | sed -n "s/^PATH=//p"); [ -n "$P" ] && export PATH="$P"';
-
 async function nudo(...args) {
   const r = await exec("sh", ["-c", `${LOGIN_PATH}; exec nudo "$@"`, "sh", ...args]);
   if (r.code !== 0) throw new Error(r.stderr.trim() || `nudo ${args.join(" ")} exited with ${r.code}`);
@@ -42,17 +39,16 @@ async function nudo(...args) {
 // install, too). A nudo that fails at once three times waits for Enter instead of
 // spinning, and so does a missing nudo.
 const LOOP = `${LOGIN_PATH}
-for v in EDITOR VISUAL; do
-  val=$("\${SHELL:-/bin/sh}" -lc env 2>/dev/null | sed -n "s/^$v=//p"); [ -n "$val" ] && export "$v=$val"
-done
+${EDITOR_ENV}
 fails=0
 while :; do
-  if ! command -v nudo >/dev/null 2>&1; then
+  n=$(PATH=$login_path; command -v nudo)
+  if [ -z "$n" ]; then
     printf "nudo is not on your login shell's PATH.\\nInstall it, then press Enter to try again.\\n"
     read -r _; continue
   fi
   start=$(date +%s)
-  nudo -a --follow "$1"; code=$?
+  "$n" -a --follow "$1"; code=$?
   if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 2 ]; then fails=$((fails + 1)); else fails=0; fi
   if [ "$fails" -ge 3 ]; then
     printf "\\nnudo keeps failing (exit %s). Press Enter to try again.\\n" "$code"

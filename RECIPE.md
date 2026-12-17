@@ -37,12 +37,12 @@ nudo's task list in a terminal docked right of the active tab, in whatever layou
   - **The controller** goes in the root's `floating` list (`edge: "bottom", align: "end"`). Its `props.footprint` holds `{opacity, copyOf, button}`: the layout's `terminal_opacity` before install (or `null`), the original's name when the layout is the mod's copy, and whether a button was added.
 - `herdr` functions: `run`, `layout`, `layouts`, `shared("layout")`, `props`, `nextCommand`, `openOverlay`, `closeOverlay`, `exec`, `hc`, `home`, `appHome`, `checking`, `notify`, `focused`, `spaces`, `terminals`, `theme`, `watchFolder`, `readTextFile`, `writeTextFile`. Commands: `layout.set`, `layout.toggle`, `layout.clone`, `layout.switch`, `nudo.repair`.
 - Programs:
-  - **The terminal:** after `mkdir -p ~/.local/state/herdr-nudo`, `hc run --json --name herdr-nudo --keep --no-parent --outlive-parent --bg --cwd ~ -- sh -c <loop> sh <follow file>`, which prints `{address, …}`; the loop runs `nudo -a --follow "$1"`. The loop takes `PATH`, `EDITOR` and `VISUAL` from `"${SHELL:-/bin/sh}" -lc env`. That way it works with any login shell, fish included, and with Herdr started from the Dock.
+  - **The terminal:** after `mkdir -p ~/.local/state/herdr-nudo`, `hc run --json --name herdr-nudo --keep --no-parent --outlive-parent --bg --cwd ~ -- sh -c <loop> sh <follow file>`, which prints `{address, …}`; the loop runs `nudo -a --follow "$1"`. nudo is looked up with the `PATH` of `"${SHELL:-/bin/sh}" -lc env` (the login shell). `EDITOR`, `VISUAL` and `PATH` for the editor come from one interactive shell, `-ilc env </dev/null` (with `-ic` as a fallback when it brings neither editor variable, for a bash whose login files don't source `.bashrc`), because zsh only reads `.zshrc` interactively. That way it works with any shell, fish included, and with Herdr started from the Dock. The shell code lives in `mods/nudo/shell.js`.
   - **Reading nudo's settings**, run the same way through `sh -c`: `nudo config get tui.background --json` (`{value}`), `nudo theme show --json` (`{background}`, hex without `#`, or null) and `nudo config --json` (`{path}`, the config file: watch its folder).
   - **Deleting a copy:** `exec("rm", ["-f", …])`; `settings.json` with `readTextFile` and `writeTextFile(path, text, expected)`.
 - `mods/nudo/nudo.svg`: 24×24, stroke `currentColor` 2px, round caps: a circle r=9 and a check.
 - `keys.json`: `{"global": {"cmd-alt-n": "mod.open:nudo", "ctrl-alt-n": "mod.open:nudo"}}`.
-- `package.json` with `"type": "module"` and `test/tree.test.js`: `node --test` on synthetic trees shaped like `main`, `terminals`, `win98` and a personal layout.
+- `package.json` with `"type": "module"` and `test/tree.test.js`: `node --test` on synthetic trees shaped like `main`, `terminals`, `win98` and a personal layout; `test/shell.test.js` runs the terminal's shell fragment under `env -i` with temporary HOMEs (zsh, bash, fish when installed).
 
 ## Watch out
 
