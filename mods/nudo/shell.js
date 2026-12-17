@@ -1,5 +1,6 @@
 // The shell code the panel's terminal runs before nudo, as plain strings: no `herdr`
-// import, so `node --test` can run it against temporary HOMEs.
+// import, so `node --test` can run it against temporary HOMEs. It also finds nudo (in the
+// login PATH or in ~/.cargo/bin) and installs it when it is missing.
 
 // nudo comes from the login shell's PATH (Herdr started from the Dock doesn't have it),
 // read through `env` so that any login shell works, fish included.
@@ -26,3 +27,40 @@ if [ -z "$(pick EDITOR)$(pick VISUAL)" ]; then E=$("\${SHELL:-/bin/sh}" $jc -ic 
 for v in EDITOR VISUAL PATH; do
   val=$(pick "$v"); [ -n "$val" ] && export "$v=$val"
 done`;
+
+// nudo from the login PATH (`login_path` in the panel, where EDITOR_ENV has run; PATH in
+// the controller, which only runs LOGIN_PATH), else from where nudo's installers put it.
+export const FIND_NUDO = `find_nudo() { (PATH="\${login_path:-$PATH}:\${CARGO_HOME:-$HOME/.cargo}/bin"; command -v nudo); }`;
+
+// nudo's and nudod's installer scripts from nudo's latest release. Each goes to a temporary
+// file and then runs with sh, so a failed download is not hidden by the pipe and a
+// half-downloaded script never runs.
+export const INSTALL_NUDO = `install_nudo() {
+  command -v curl >/dev/null 2>&1 || { printf "curl is missing: nudo can't be installed without it.\\n"; return 127; }
+  for app in nudo nudod; do
+    f=$(mktemp) || return 1
+    curl --proto '=https' --tlsv1.2 -LsSf "https://github.com/nudo-app/nudo/releases/latest/download/$app-installer.sh" -o "$f" && sh "$f"
+    ic=$?
+    rm -f "$f"
+    [ "$ic" -eq 0 ] || return "$ic"
+  done
+}`;
+
+// Leaves nudo's path in n (status 0), or installs nudo once and, if it is still missing,
+// waits for Enter (status 1): every install but the first follows an Enter.
+export const ENSURE_NUDO = `ensure_nudo() {
+  n=$(find_nudo); [ -n "$n" ] && return 0
+  printf "nudo isn't installed. Installing nudo and nudod from github.com/nudo-app/nudo…\\n"
+  install_nudo; ic=$?
+  n=$(find_nudo); [ -n "$n" ] && return 0
+  if [ "$ic" -eq 0 ]; then
+    printf "\\nnudo was installed, but it isn't on your login shell's PATH or in %s.\\nPress Enter to try again.\\n" "\${CARGO_HOME:-$HOME/.cargo}/bin"
+  else
+    printf "\\nCouldn't install nudo (exit %s). See https://github.com/nudo-app/nudo/blob/main/docs/install.md,\\nthen press Enter to try again.\\n" "$ic"
+  fi
+  read -r _
+  return 1
+}`;
+
+// What the controller's shell says when nudo is not there.
+export const NUDO_MISSING = "nudo is not installed yet";

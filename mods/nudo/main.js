@@ -13,7 +13,7 @@ import {
   notify, focused, spaces, terminals, watchFolder, readTextFile, writeTextFile, openOverlay, closeOverlay,
 } from "herdr";
 import * as tree from "./tree.js";
-import { LOGIN_PATH, EDITOR_ENV } from "./shell.js";
+import { LOGIN_PATH, EDITOR_ENV, FIND_NUDO, INSTALL_NUDO, ENSURE_NUDO, NUDO_MISSING } from "./shell.js";
 
 const MOD = "nudo";
 const TERM = "herdr-nudo";
@@ -28,8 +28,11 @@ const sleep = (cx, ms) => new Promise((resolve) => cx.timer.after(ms, resolve));
 
 // --- running nudo ---------------------------------------------------------------------
 
+// The controller never installs nudo, it only finds it: the panel's terminal installs it.
 async function nudo(...args) {
-  const r = await exec("sh", ["-c", `${LOGIN_PATH}; exec nudo "$@"`, "sh", ...args]);
+  const script = `${LOGIN_PATH}\n${FIND_NUDO}\nn=$(find_nudo); [ -n "$n" ] || { echo "${NUDO_MISSING}" >&2; exit 127; }; exec "$n" "$@"`;
+  const r = await exec("sh", ["-c", script, "sh", ...args]);
+  if (r.code === 127 && r.stderr.trim() === NUDO_MISSING) throw Object.assign(new Error(NUDO_MISSING), { missing: true });
   if (r.code !== 0) throw new Error(r.stderr.trim() || `nudo ${args.join(" ")} exited with ${r.code}`);
   return JSON.parse(r.stdout);
 }
@@ -37,16 +40,16 @@ async function nudo(...args) {
 // The terminal runs nudo in a loop that never ends: when a terminal ends, Herdr takes
 // its block out of the layout. `q` quits nudo and it starts again (a new build after an
 // install, too). A nudo that fails at once three times waits for Enter instead of
-// spinning, and so does a missing nudo.
+// spinning. A missing nudo is installed once; if that fails, the loop waits for Enter
+// before trying again.
 const LOOP = `${LOGIN_PATH}
 ${EDITOR_ENV}
+${FIND_NUDO}
+${INSTALL_NUDO}
+${ENSURE_NUDO}
 fails=0
 while :; do
-  n=$(PATH=$login_path; command -v nudo)
-  if [ -z "$n" ]; then
-    printf "nudo is not on your login shell's PATH.\\nInstall it, then press Enter to try again.\\n"
-    read -r _; continue
-  fi
+  ensure_nudo || continue
   start=$(date +%s)
   "$n" -a --follow "$1"; code=$?
   if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 2 ]; then fails=$((fails + 1)); else fails=0; fi
@@ -76,7 +79,7 @@ async function nudoBackground() {
     const bg = (await nudo("theme", "show", "--json")).background;
     return bg ? `#${bg}` : null;
   } catch (e) {
-    report(e);
+    if (!e.missing) report(e);
     return null;
   }
 }
@@ -243,18 +246,25 @@ export default class Nudo extends View {
     // nudo's config folder, which holds its themes too.
     cx.spawn(async (cx) => {
       let folder = null;
-      try {
-        folder = (await nudo("config", "--json")).path.replace(/\/[^/]*$/, "");
-      } catch (e) {
-        report(e);
-      }
+      let wait = 3000;
       for (;;) {
+        // nudo may not be installed yet (the panel installs it): try again until it is.
+        if (!folder) {
+          try {
+            folder = (await nudo("config", "--json")).path.replace(/\/[^/]*$/, "");
+          } catch (e) {
+            if (!e.missing) report(e);
+          }
+        }
         const background = await nudoBackground();
         const root = tree.clone(layout());
         const footprint = tree.ctrlOf(root)?.content?.props?.footprint;
         if (tree.applyLook(root, background, footprint)) setLayout(root);
-        if (!folder) return;
-        await watchFolder(folder);
+        if (folder) await watchFolder(folder);
+        else {
+          await sleep(cx, wait);
+          wait = Math.min(wait * 2, 60000);
+        }
       }
     });
   }

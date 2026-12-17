@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, chmodSync, symlinkSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOGIN_PATH, EDITOR_ENV } from "../mods/nudo/shell.js";
+import { LOGIN_PATH, EDITOR_ENV, FIND_NUDO, INSTALL_NUDO, ENSURE_NUDO } from "../mods/nudo/shell.js";
 
 const which = (sh) => spawnSync("sh", ["-c", `command -v ${sh}`]).stdout.toString().trim();
 
@@ -122,3 +122,91 @@ print(out.decode(errors="replace"))
     }
   });
 }
+
+// --- finding and installing nudo -------------------------------------------------------
+
+const exe = (path, text) => {
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, text);
+  chmodSync(path, 0o755);
+};
+
+// Runs `code` under sh in a clean environment with a temporary HOME; `setup` prepares it.
+function inHome(code, { setup = () => {}, env = [], path = "/usr/bin:/bin", input } = {}, check) {
+  const home = mkdtempSync(join(tmpdir(), "herdr-nudo-"));
+  try {
+    setup(home);
+    const r = spawnSync("env", ["-i", `HOME=${home}`, `PATH=${path.replaceAll("$HOME", home)}`, "SHELL=/bin/sh", ...env.map((e) => e.replaceAll("$HOME", home)), "sh", "-c", code],
+      { encoding: "utf8", timeout: 30000, input });
+    return check(r, home);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+const fakeNudo = (home, dir = ".cargo/bin") => exe(join(home, dir, "nudo"), "#!/bin/sh\n");
+
+// A curl that logs its arguments and either fails with 22 or writes an installer that
+// puts an executable nudo into ~/.cargo/bin.
+const fakeCurl = (fail) => (home) => {
+  const body = fail
+    ? "exit 22"
+    : `while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
+printf 'mkdir -p "$HOME/.cargo/bin"\\nprintf "#!/bin/sh\\\\n" > "$HOME/.cargo/bin/nudo"\\nchmod +x "$HOME/.cargo/bin/nudo"\\n' > "$out"`;
+  exe(join(home, "fakebin", "curl"), `#!/bin/sh\necho "$@" >> "$HOME/curl.log"\n${body}\n`);
+};
+
+test("the panel finds nudo in ~/.cargo/bin", () => {
+  inHome(`${LOGIN_PATH}\n${EDITOR_ENV}\n${FIND_NUDO}\nfind_nudo`, { setup: (h) => fakeNudo(h) }, (r, home) => {
+    assert.equal(r.stdout.trim(), join(home, ".cargo/bin/nudo"));
+  });
+});
+
+test("the controller, which has no EDITOR_ENV, finds nudo in ~/.cargo/bin", () => {
+  inHome(`${LOGIN_PATH}\n${FIND_NUDO}\nfind_nudo`, { setup: (h) => fakeNudo(h) }, (r, home) => {
+    assert.equal(r.stdout.trim(), join(home, ".cargo/bin/nudo"));
+  });
+});
+
+test("find_nudo honors CARGO_HOME and prints nothing when nudo is missing", () => {
+  inHome(`${FIND_NUDO}\nfind_nudo`, { env: ["CARGO_HOME=$HOME/ch"], setup: (h) => fakeNudo(h, "ch/bin") }, (r, home) => {
+    assert.equal(r.stdout.trim(), join(home, "ch/bin/nudo"));
+  });
+  inHome(`${FIND_NUDO}\nfind_nudo`, { env: ["CARGO_HOME=$HOME/ch"] }, (r) => {
+    assert.equal(r.stdout.trim(), "");
+  });
+});
+
+test("ensure_nudo installs nudo and nudod once and leaves nudo's path in n", () => {
+  const code = `${FIND_NUDO}\n${INSTALL_NUDO}\n${ENSURE_NUDO}\nensure_nudo; echo "rc=$? n=$n"`;
+  inHome(code, { path: "$HOME/fakebin:/usr/bin:/bin", setup: fakeCurl(false), input: "" }, (r, home) => {
+    const log = readFileSync(join(home, "curl.log"), "utf8").trim().split("\n");
+    assert.equal(log.length, 2);
+    assert.ok(log[0].includes("/releases/latest/download/nudo-installer.sh"), log[0]);
+    assert.ok(log[1].includes("/releases/latest/download/nudod-installer.sh"), log[1]);
+    assert.ok(r.stdout.includes(`rc=0 n=${join(home, ".cargo/bin/nudo")}`), r.stdout);
+    assert.ok(!r.stdout.includes("Press Enter"), r.stdout);
+  });
+});
+
+test("a failed install waits for Enter, and tries once per Enter", () => {
+  const code = `${FIND_NUDO}\n${INSTALL_NUDO}\n${ENSURE_NUDO}\nensure_nudo; ensure_nudo`;
+  inHome(code, { path: "$HOME/fakebin:/usr/bin:/bin", setup: fakeCurl(true), input: "\n" }, (r, home) => {
+    const log = readFileSync(join(home, "curl.log"), "utf8").trim().split("\n");
+    assert.equal(log.length, 2, "one attempt per call; nudod isn't tried after nudo fails");
+    assert.ok(r.stdout.includes("Couldn't install nudo (exit 22)"), r.stdout);
+  });
+});
+
+test("without curl, ensure_nudo says so and returns 1", () => {
+  const code = `${FIND_NUDO}\n${INSTALL_NUDO}\n${ENSURE_NUDO}\nensure_nudo; echo "rc=$?"`;
+  const setup = (home) => {
+    mkdirSync(join(home, "bin"));
+    for (const c of ["sh", "mktemp", "rm"]) symlinkSync(which(c), join(home, "bin", c));
+  };
+  inHome(code, { path: "$HOME/bin", setup, input: "" }, (r) => {
+    assert.ok(r.stdout.includes("curl is missing"), r.stdout);
+    assert.ok(r.stdout.includes("exit 127"), r.stdout);
+    assert.ok(r.stdout.includes("rc=1"), r.stdout);
+  });
+});
