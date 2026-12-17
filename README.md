@@ -7,7 +7,7 @@ A [Herdr](https://herdr.dev) mod that docks [nudo](https://github.com/nudo-app/n
 ## What it needs
 
 - Herdr 0.1.21 or later, on macOS or Linux (Windows isn't supported yet).
-- [nudo](https://github.com/nudo-app/nudo) on your login shell's `PATH`.
+- [nudo](https://github.com/nudo-app/nudo), on your login shell's `PATH` or in `~/.cargo/bin`. If it isn't there, the mod installs nudo and nudod with nudo's installer scripts, which needs `curl` and macOS or Linux with glibc. If you prefer Homebrew or cargo, install nudo first, following nudo's [install guide](https://github.com/nudo-app/nudo/blob/main/docs/install.md).
 
 ## Install
 
@@ -25,7 +25,8 @@ The mod reaches beyond its own folder:
 
 - **It changes your layout.** It adds three blocks to the layout you install it into: the panel, the button and a hidden controller. **nudo: remove from this layout** takes them out again.
 - **Herdr's own layouts get a copy.** `main`, `terminals` and `win98` can't take new blocks, so the mod clones the one you're on as `<name>-nudo` and switches to it. That copy doesn't pick up changes Herdr makes to the original in later versions: remove nudo and install it again after updating Herdr. Removing nudo from the copy switches back to the original and deletes the copy.
-- **It runs programs.** `hc` keeps a terminal named `herdr-nudo` running `nudo` in a loop. When you press `q`, nudo starts again. The mod also runs `nudo` to read its config and theme, and `mkdir` and `rm` for its own files.
+- **It installs nudo without asking.** The first time the panel can't find nudo, it downloads and runs `nudo-installer.sh` and `nudod-installer.sh` from the latest release of nudo-app/nudo. Those scripts put the binaries in `~/.cargo/bin` (or `$CARGO_HOME/bin`) and create `~/.cargo/env` and `env.fish` if they're missing. They add `. "$HOME/.cargo/env"` to `.profile`, to whichever of `.bashrc`, `.bash_profile` and `.bash_login` exist, and to `.zshrc` (or `.zshenv`), and create `~/.config/fish/conf.d/nudo.env.fish` and `nudod.env.fish`; none of this happens if `~/.cargo/bin` is already on your `PATH`. They write receipts to `~/.config/nudo/` and `~/.config/nudod/`. If the install fails, the panel shows the exit code and waits for Enter.
+- **It runs programs.** `hc` keeps a terminal named `herdr-nudo` running `nudo` in a loop. When you press `q`, nudo starts again. The first time, the panel runs `curl` and `sh` to install nudo. The mod also runs `nudo` to read its config and theme, and `mkdir` and `rm` for its own files.
 - **It reads and writes files** outside its folder: the layout files and their saved clicks, `settings.json` (to drop the options of a copy it deletes), and `~/.local/state/herdr-nudo/follow`, where it writes the focused terminal's folder for `nudo --follow`.
 - **It makes terminals see-through.** With nudo's `tui.background = "theme"`, the panel gets the theme's background, and the layout's `terminal_opacity` is set to 0 so nudo's own colors show. With `tui.background = "terminal"`, or a nudo theme without a background of its own (such as `default`), the panel gets Herdr's theme background and the layout's own opacity comes back.
 
@@ -33,13 +34,21 @@ The mod reaches beyond its own folder:
 
 Pick **nudo: remove from this layout** in the palette on each layout that has it, then delete `~/.config/herdr-app/mods/nudo/` and the keys you merged.
 
+To also remove what the mod installed:
+
+1. Run `nudo stop`, to stop nudod.
+2. Delete `~/.cargo/bin/nudo` and `~/.cargo/bin/nudod` (or those in `$CARGO_HOME/bin`).
+3. Delete `~/.config/nudo/nudo-receipt.json` and the `~/.config/nudod/` folder (under `$XDG_CONFIG_HOME` if you set it). The rest of `~/.config/nudo` is nudo's configuration.
+4. Delete `~/.config/fish/conf.d/nudo.env.fish` and `nudod.env.fish`.
+5. Optional, if you don't use Rust: remove the `. "$HOME/.cargo/env"` line from your shell files, and delete `~/.cargo/env` and `env.fish`.
+
 ## Build it yourself
 
 [RECIPE.md](RECIPE.md) describes the mod for an agent that builds it from an empty folder.
 
 ## Development
 
-`node --test` runs the tests of `mods/nudo/tree.js`, the layout changes, against trees shaped like Herdr's layouts, and of `mods/nudo/shell.js`, the shell code that finds nudo and your editor, against temporary HOMEs.
+`node --test` runs the tests of `mods/nudo/tree.js`, the layout changes, against trees shaped like Herdr's layouts, and of `mods/nudo/shell.js`, the shell code that finds and installs nudo and finds your editor, against temporary HOMEs.
 
 ## License
 
