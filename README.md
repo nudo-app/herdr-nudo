@@ -39,7 +39,7 @@ Pick **nudo: remove from this layout** in the palette on each layout that has it
 
 ## Development
 
-`node --test` runs the tests of `mods/nudo/tree.js`, the layout changes, against trees shaped like Herdr's layouts.
+`node --test` runs the tests of `mods/nudo/tree.js`, the layout changes, against trees shaped like Herdr's layouts, and of `mods/nudo/shell.js`, the shell code that finds nudo and your editor, against temporary HOMEs.
 
 ## License
 
