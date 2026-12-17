@@ -34,13 +34,9 @@ The mod reaches beyond its own folder:
 
 Pick **nudo: remove from this layout** in the palette on each layout that has it, then delete `~/.config/herdr-app/mods/nudo/` and the keys you merged.
 
-To also remove what the mod installed:
+To also remove nudo itself, run `nudo uninstall`. It shows what it will do and asks first, then stops nudod and removes `nudo`, `nudod` and their installer receipts. Your tasks and settings stay; `nudo uninstall --purge` deletes them too. See nudo's [uninstall guide](https://github.com/nudo-app/nudo/blob/main/docs/install.md#uninstalling).
 
-1. Run `nudo stop`, to stop nudod.
-2. Delete `~/.cargo/bin/nudo` and `~/.cargo/bin/nudod` (or those in `$CARGO_HOME/bin`).
-3. Delete `~/.config/nudo/nudo-receipt.json` and the `~/.config/nudod/` folder (under `$XDG_CONFIG_HOME` if you set it). The rest of `~/.config/nudo` is nudo's configuration.
-4. Delete `~/.config/fish/conf.d/nudo.env.fish` and `nudod.env.fish`.
-5. Optional, if you don't use Rust: remove the `. "$HOME/.cargo/env"` line from your shell files, and delete `~/.cargo/env` and `env.fish`.
+`nudo uninstall` leaves the `PATH` setup the installer scripts added, which rustup uses too. If you don't use Rust, you can also delete `~/.config/fish/conf.d/nudo.env.fish` and `nudod.env.fish`, remove the `. "$HOME/.cargo/env"` line from your shell files, and delete `~/.cargo/env` and `env.fish`.
 
 ## Build it yourself
 
