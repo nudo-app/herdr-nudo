@@ -16,6 +16,9 @@ import * as tree from "./tree.js";
 
 const MOD = "nudo";
 const TERM = "herdr-nudo";
+// nudo's accent (the brand color) for the button while the panel shows, and 15% towards white.
+const LIME = "#bbdd3a";
+const LIME_HOVER = "#c5e258";
 // Herdr's own layouts: their structure can't change, so nudo goes into a copy.
 const SHIPPED = ["main", "terminals", "win98"];
 const stateDir = () => `${home()}/.local/state/herdr-nudo`;
@@ -279,14 +282,16 @@ export default class Nudo extends View {
     const panel = tree.find(layout(), tree.PANEL)?.node;
     const on = Boolean(panel && !panel.hidden);
     const stop = (_e, cx) => cx.stop_propagation();
-    // Like the Files and Changes buttons of Herdr's tab bar: 28 px, at the foot of a
-    // 35 px row.
+    // Level with Herdr's own buttons: the geometry depends on the tab bar's mod. Lime
+    // while the panel shows, nudo's accent with black text and icon.
+    const g = tree.buttonGeometry(layout());
+    const btn = h_flex().id("nudo-toggle").h(g.h).px(g.px).gap(g.gap).flex_none().items_center().rounded(g.radius)
+      .text_size(g.text).text_color(on ? "#000000" : t.muted).when(on, (el) => el.bg(LIME))
+      .hover((s) => s.bg(on ? LIME_HOVER : t.hover)).on_mouse_down("left", stop)
+      .on_click(() => (panel ? run("layout.toggle", { id: tree.PANEL }) : run(`${MOD}.repair`)))
+      .child(svg(`mods/${MOD}/nudo.svg`).size(14)).child("nudo");
+    if (g.foot == null) return h_flex().size_full().items_center().justify_end().pr(8).child(btn);
     return h_flex().size_full().items_end().justify_end().pr(8)
-      .child(h_flex().h(35).flex_none().items_center()
-        .child(h_flex().id("nudo-toggle").h(28).px(9).gap(6).flex_none().items_center().rounded(7)
-          .text_size(12.5).when(on, (el) => el.bg(t.selected)).text_color(on ? t.foreground : t.muted)
-          .hover((s) => s.bg(t.hover)).on_mouse_down("left", stop)
-          .on_click(() => (panel ? run("layout.toggle", { id: tree.PANEL }) : run(`${MOD}.repair`)))
-          .child(svg(`mods/${MOD}/nudo.svg`).size(14)).child("nudo")));
+      .child(h_flex().h(g.foot).flex_none().items_center().child(btn));
   }
 }
