@@ -21,7 +21,7 @@ nudo's task list in a terminal docked right of the active tab, in whatever layou
 - **Every 3s** the controller checks that the `herdr-nudo` terminal is live and the panel is in the layout, and repairs whichever is missing. While repairs fail, the wait doubles up to 60s, and each distinct error shows once as an error toast titled "nudo".
 - **Theme:** when the controller starts, and on every change in nudo's config folder (which holds `themes/` too), it reads `tui.background`. With `theme`, it sets the panel's `background` and the root's `terminal_opacity: 0`. Otherwise, or when the theme has no background, it sets the panel's `background` to `"background"` and restores the layout's own opacity.
 - **Follow:** on every focus change it writes the focused terminal's `cwd` and a newline to `~/.local/state/herdr-nudo/follow`, skipping nudo's own terminal and spaces on other machines. `nudo --follow` switches project to match.
-- **`nudo.uninstall`** (palette **nudo: remove from this layout**): in a layout it changed in place, takes out exactly what it added and restores `terminal_opacity`. In its own copy `<name>-nudo`, opens a dialog that switches to `<name>`, then deletes `layouts/<name>-nudo.json`, `layouts/.state/<name>-nudo.json` and `layouts.<name>-nudo` in `settings.json`. In both cases, it kills the `herdr-nudo` terminal when no other layout file still holds the controller.
+- **`nudo.uninstall`** (palette **nudo: remove from this layout**): in a layout it changed in place, takes out exactly what it added and restores `terminal_opacity`. In its own copy `<name>-nudo`, opens a dialog that switches to `<name>`, then deletes `layouts/<name>-nudo.json`, `layouts/.state/<name>-nudo.json` and `layouts.<name>-nudo` in `settings.json`. In both cases, it kills the `herdr-nudo` terminal when no other layout file still holds the controller (in place, before writing the layout: see Watch out).
 
 ## Built from
 
@@ -54,6 +54,7 @@ nudo's task list in a terminal docked right of the active tab, in whatever layou
 - **Herdr's own layouts reject structural `layout.set`.** Clone first.
 - **`layout.clone` refuses a name** that still has options in `settings.json` (left behind by a copy deleted by hand). Drop them first.
 - **Mods start fresh on another layout,** so the controller dies on `layout.switch`. Uninstalling from a copy needs a dialog, and `layout()` lags just behind `layout.set`.
+- **Taking the controller's block out of the layout ends the controller,** right after `layout.set`. So `nudo.uninstall` in place kills the terminal first (when no other layout holds the controller) and only then writes the layout without nudo, with the repair loop paused so it doesn't start the terminal again. Killed after `layout.set`, the terminal stayed alive with nobody to stop it.
 - **`layout.set` folds the layout's saved clicks into the file** and deletes `layouts/.state/<name>.json`.
 - **The panel's background only shows with the root's `terminal_opacity` below 1,** and that applies to every terminal of the layout. Background and opacity change together.
 - **The controller draws an empty `div()` and still counts as shown,** so `nudo.repair` and `nudo.uninstall` reach it.

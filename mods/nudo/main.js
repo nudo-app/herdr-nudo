@@ -139,8 +139,14 @@ function toggle(cx) {
   else cx.spawn(async () => repair().catch(report));
 }
 
+// Set while uninstall() takes nudo out, so the repair loop doesn't bring back the
+// terminal it has just killed.
+let leaving = false;
+
 // Out of the shown layout. In the mod's copy of one of Herdr's layouts, back to that
 // layout and the copy deleted, by a dialog: switching layouts ends this controller.
+// Elsewhere the terminal goes first: this controller runs here, and taking its block out
+// of the layout ends it, so nothing after setLayout would run.
 async function uninstall() {
   const shown = shared("layout");
   const original = tree.copyToLeave(layout(), shown);
@@ -150,8 +156,12 @@ async function uninstall() {
   }
   const root = tree.clone(layout());
   tree.uninstall(root);
-  setLayout(root);
-  await killIfUnused(shown);
+  leaving = true;
+  try {
+    await killIfUnused(shown);
+  } finally {
+    setLayout(root);
+  }
 }
 
 async function leaveCopy(cx, copy, original) {
@@ -230,7 +240,7 @@ export default class Nudo extends View {
       let wait = 3000;
       for (;;) {
         const live = terminals().some((t) => t.name === TERM);
-        if (!live || !tree.find(layout(), tree.PANEL)) {
+        if (!leaving && (!live || !tree.find(layout(), tree.PANEL))) {
           try {
             await repair();
             wait = 3000;
