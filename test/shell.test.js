@@ -78,3 +78,47 @@ test("fish: EDITOR comes from config.fish", { skip: !fish }, () => {
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+// In a real terminal an interactive zsh takes the foreground process group and doesn't
+// give it back, which breaks every later read. The tests above have no controlling
+// terminal, so this one runs the fragment in a pty with sh as session leader.
+const python = which("python3");
+for (const [name, shell] of [["zsh", zsh], ["bash", bash]]) {
+  test(`${name}: the terminal still works after the interactive shell (pty)`, { skip: !(python && shell) }, () => {
+    const home = mkdtempSync(join(tmpdir(), "herdr-nudo-"));
+    try {
+      writeFileSync(join(home, ".zshrc"), "export EDITOR=hx\n");
+      writeFileSync(join(home, ".bashrc"), "export EDITOR=hx\n");
+      const code = `${LOGIN_PATH}\n${EDITOR_ENV}\nstty -echo || exit 3\nread -r line || exit 4\nprintf 'GOT:%s:%s\\n' "$line" "$EDITOR"`;
+      const driver = `
+import os, pty, sys, time, select
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvpe("env", ["env", "-i", "HOME=" + sys.argv[1], "PATH=/usr/bin:/bin", "SHELL=" + sys.argv[2], "sh", "-c", sys.argv[3]], os.environ)
+out = b""
+deadline = time.time() + 20
+sent = False
+while time.time() < deadline:
+    r, _, _ = select.select([fd], [], [], 0.2)
+    if r:
+        try:
+            d = os.read(fd, 4096)
+        except OSError:
+            break
+        if not d: break
+        out += d
+    elif not sent and time.time() > deadline - 17:
+        os.write(fd, b"hello\\n"); sent = True
+_, status = os.waitpid(pid, 0)
+print(os.waitstatus_to_exitcode(status))
+print(out.decode(errors="replace"))
+`;
+      const r = spawnSync(python, ["-I", "-c", driver, home, shell, code], { encoding: "utf8", timeout: 40000 });
+      const [exit, ...rest] = r.stdout.split("\n");
+      assert.equal(exit, "0", r.stdout + r.stderr);
+      assert.match(rest.join("\n"), /GOT:hello:hx/);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+}
