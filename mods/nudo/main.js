@@ -60,11 +60,19 @@ while :; do
   sleep 0.5
 done`;
 
-async function ensureTerminal() {
+// The live terminal named TERM, as `hc ls` describes it: terminals() leaves out `agent`.
+async function findTerminal() {
   const all = JSON.parse((await hc(["ls", "--json"])).stdout || "{}").terminals ?? [];
-  const t = all.find((x) => x.name === TERM && x.state === "live");
-  // The loop runs under sh; another program means herdr-core gave it back as a shell.
-  if (t?.agent === "sh") return t.address;
+  return all.find((x) => x.name === TERM && x.state === "live");
+}
+
+// The loop runs under sh; another program means herdr-core gave it back as a shell, as it
+// does after the computer restarts, under the same name.
+const isLoop = (t) => t?.agent === "sh";
+
+async function ensureTerminal() {
+  const t = await findTerminal();
+  if (isLoop(t)) return t.address;
   if (t) await hc(["kill", t.address]);
   await exec("mkdir", ["-p", stateDir()]);
   const r = await hc(["run", "--json", "--name", TERM, "--keep", "--no-parent", "--outlive-parent",
@@ -239,15 +247,12 @@ export default class Nudo extends View {
     cx.spawn(async (cx) => {
       let wait = 3000;
       for (;;) {
-        const live = terminals().some((t) => t.name === TERM);
-        if (!leaving && (!live || !tree.find(layout(), tree.PANEL))) {
-          try {
-            await repair();
-            wait = 3000;
-          } catch (e) {
-            report(e);
-            wait = Math.min(wait * 2, 60000);
-          }
+        try {
+          if (!leaving && (!isLoop(await findTerminal()) || !tree.find(layout(), tree.PANEL))) await repair();
+          wait = 3000;
+        } catch (e) {
+          report(e);
+          wait = Math.min(wait * 2, 60000);
         }
         await sleep(cx, wait);
       }
