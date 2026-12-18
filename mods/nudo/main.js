@@ -51,7 +51,7 @@ fails=0
 while :; do
   ensure_nudo || continue
   start=$(date +%s)
-  "$n" -a --follow "$1"; code=$?
+  "$n" --follow "$1"; code=$?
   if [ "$code" -ne 0 ] && [ $(( $(date +%s) - start )) -lt 2 ]; then fails=$((fails + 1)); else fails=0; fi
   if [ "$fails" -ge 3 ]; then
     printf "\\nnudo keeps failing (exit %s). Press Enter to try again.\\n" "$code"
