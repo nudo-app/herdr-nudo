@@ -59,7 +59,7 @@ nudo's task list in a terminal docked right of the active tab, in whatever layou
 - **The panel's background only shows with the root's `terminal_opacity` below 1,** and that applies to every terminal of the layout. Background and opacity change together.
 - **The controller draws an empty `div()` and still counts as shown,** so `nudo.repair` and `nudo.uninstall` reach it.
 - **The follow write is async:** read the file first, since `writeTextFile` needs its current text as `expected`.
-- **`hc ls --json` reports the loop's terminal with `agent: "sh"`.** Anything else means herdr-core gave it back as a plain shell: kill it and start another. The loop's children (nudo, the installer) don't change it.
+- **`hc ls --json` reports the loop's terminal with `agent: "sh"`.** Anything else means herdr-core gave it back as a plain shell (it does after every restart of the computer, keeping the name): kill it and start another. The repair loop checks the agent too, not only the name, and reads it from `hc ls`: `terminals()` leaves `agent` out. The loop's children (nudo, the installer) don't change it.
 - **The mod's name `nudo` appears in `MOD`,** in the icon path `mods/nudo/nudo.svg`, in `mod.json` and in `keys.json`. Rename all of them together.
 - **Limits:** macOS and Linux only; the automatic install needs Linux with glibc. Spaces on other machines don't follow. One nudo terminal is shared by every layout that has the mod.
 
